@@ -17,9 +17,10 @@ else — including an empty value or a typo — leaves telemetry off.
 ## What is sent when enabled
 
 With `ZNYX_TELEMETRY=true`, the runtime sends an anonymous heartbeat once at
-startup and then every 24 hours while the process runs. In local mode, an
-install's very first startup also sends a one-shot `first_run` event with the
-same shape. Each ping is a single JSON object:
+startup and then every 24 hours while the process runs. On shutdown it sends
+one more, but only if it has served evaluations not yet reported. In local
+mode, an install's very first startup also sends a one-shot `first_run` event
+with the same shape. Each ping is a single JSON object:
 
 | Field | Example | Notes |
 |-------|---------|-------|
@@ -34,6 +35,7 @@ same shape. Each ping is a single JSON object:
 | `python_version` | `"3.12.4"` | Python version |
 | `detector_count` | `0` | Number of configured detectors (this version always reports `0`) |
 | `eval_count` | `3481` | Evaluations served since this process started — a counter, never content |
+| `eval_delta` | `212` | Evaluations served since the previous successful ping — a counter, never content. The receiver adds these up into a lifetime total for the install |
 | `run_count` | `7` | Number of runtime startups, from local state |
 | `timestamp` | `"2026-07-10T12:00:00+00:00"` | When the ping was built (UTC) |
 

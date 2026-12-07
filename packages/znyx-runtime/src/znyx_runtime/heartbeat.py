@@ -64,6 +64,7 @@ def _build_payload(
     eval_count: int = 0,
     run_count: int = 0,
     event_type: str = "heartbeat",
+    eval_delta: int = 0,
 ) -> dict:
     """Build the heartbeat payload - no PII, no content."""
     return {
@@ -78,6 +79,9 @@ def _build_payload(
         "python_version": platform.python_version(),
         "detector_count": detector_count,
         "eval_count": eval_count,
+        # Evaluations since the previous successful ping. The receiver adds this to
+        # its stored total; eval_count stays for receivers that predate this field.
+        "eval_delta": eval_delta,
         "run_count": run_count,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -91,6 +95,9 @@ class Heartbeat:
         self.mode = mode
         self.install_id = get_install_id() if enabled else ""
         self.eval_count = 0
+        # Instance-wide eval total as of the last ping the receiver accepted. The next
+        # ping reports only what happened since then (eval_delta).
+        self._reported_eval_count = 0
         self._task: Optional[asyncio.Task] = None
 
     def increment_eval_count(self) -> None:
@@ -110,13 +117,27 @@ class Heartbeat:
         self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
-        """Stop the heartbeat loop."""
+        """Stop the heartbeat loop, then report any evaluations not yet sent.
+
+        Without the final ping, a process that restarts more often than every 24h
+        would never report its evaluations: the startup ping always carries 0.
+        It is skipped when there is nothing new, so restarts don't add idle pings.
+        """
         if self._task:
             self._task.cancel()
             try:
                 await self._task
             except asyncio.CancelledError:
                 pass
+        if self.enabled and self._pending_evals(_instance_eval_count(self.eval_count)) > 0:
+            await self._send_ping()
+
+    def _pending_evals(self, total: int) -> int:
+        """Evaluations since the last accepted ping. A total below the last reported
+        one means a worker's counter restarted; count what it has seen since then."""
+        if total < self._reported_eval_count:
+            return total
+        return total - self._reported_eval_count
 
     async def _loop(self) -> None:
         """Send a ping every 24 hours."""
@@ -143,10 +164,12 @@ class Heartbeat:
             import httpx
             from znyx_runtime.install_state import get_run_count
 
+            eval_total = _instance_eval_count(self.eval_count)
             payload = _build_payload(
                 install_id=self.install_id,
                 mode=self.mode,
-                eval_count=_instance_eval_count(self.eval_count),
+                eval_count=eval_total,
+                eval_delta=self._pending_evals(eval_total),
                 run_count=run_count or get_run_count(),
                 event_type=event_type,
             )
@@ -158,6 +181,9 @@ class Heartbeat:
                     headers={"Content-Type": "application/json"},
                 )
                 if resp.status_code < 400:
+                    # Only now are these evaluations counted on the receiver. On a
+                    # failure they stay pending and go out with the next ping.
+                    self._reported_eval_count = eval_total
                     logger.debug("Heartbeat sent")
                 else:
                     logger.debug(f"Heartbeat response: {resp.status_code}")
