@@ -24,6 +24,7 @@ No control-plane imports here — that's the whole point.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 from dataclasses import dataclass
@@ -253,6 +254,11 @@ def judge_params_from_config(policy_key: str, config: Dict[str, Any]) -> Optiona
         rubric = config.get("rubric")
         if not rubric and isinstance(config.get("judge"), dict):
             rubric = config["judge"].get("rubric")
+        if not rubric and block.get("rubric_name"):
+            # The control plane binds rubric_name into `rubric` at publish; a bundle without
+            # it was built some other way, and the judge falls back to the built-in rubric.
+            logger.warning("judge_params: %s names rubric %r but the policy carries no bound "
+                           "rubric text; using the built-in rubric", policy_key, block.get("rubric_name"))
         if not rubric:
             from znyx_core.engine.judge_catalog import JUDGE_CANDIDATES
             cand = JUDGE_CANDIDATES.get(policy_key) or JUDGE_CANDIDATES.get(f"{policy_key}_judge")
@@ -271,6 +277,12 @@ def judge_params_from_config(policy_key: str, config: Dict[str, Any]) -> Optiona
             "api_key": api_key,
             "members": max(1, int(block.get("members", 1) or 1)),
             "method": block.get("method") or "majority",
+            # Provenance for the judge audit trail: the registry version bound at publish
+            # (None for typed or built-in text) and the hash of the exact text that ran.
+            "rubric_version": (str(config["rubric_version"])
+                               if config.get("rubric_version") is not None and rubric == config.get("rubric")
+                               else None),
+            "rubric_hash": hashlib.sha256(rubric.encode("utf-8")).hexdigest(),
         }
     return None
 
@@ -294,6 +306,8 @@ def build_escalation_judge_caller(policy_key: str, config: Dict[str, Any],
         model=params["model"],
         endpoint_url=params["endpoint_url"],
         api_key=params["api_key"],
+        rubric_version=params["rubric_version"],
+        rubric_hash=params["rubric_hash"],
         detector_key=policy_key,
         caller=judge_ctx.provider_caller,
         audit_sink=judge_ctx.audit_sink,
