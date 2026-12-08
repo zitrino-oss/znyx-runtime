@@ -754,11 +754,11 @@ def test_mcp_tool_calls_and_approvals_leave_governance_records(client, controls)
     def lines():
         return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
 
-    def wait_for(kinds, since):
+    def wait_for(kinds, since, ready=lambda records: True):
         deadline = time.time() + 5
         while time.time() < deadline:
             records = lines()[since:]
-            if all(any(r["type"] == k for r in records) for k in kinds):
+            if all(any(r["type"] == k for r in records) for k in kinds) and ready(records):
                 return records
             time.sleep(0.05)
         raise AssertionError(f"no governance records {kinds}")
@@ -770,7 +770,11 @@ def test_mcp_tool_calls_and_approvals_leave_governance_records(client, controls)
                              "approver", None, 1, None, "application/json")
         _decide(client, _pending(client)["id"], "approve")
         future.result(timeout=15)
-    records = wait_for(("mcp.tool_call", "approval.asked", "approval.decided", "approval.outcome"), mark)
+    # The search call's record alone satisfies "an mcp.tool_call exists"; the approved
+    # delete_record call is recorded a moment later, so wait for that one specifically.
+    records = wait_for(("mcp.tool_call", "approval.asked", "approval.decided", "approval.outcome"), mark,
+                       ready=lambda rs: any(r["type"] == "mcp.tool_call" and r.get("tool") == "delete_record"
+                                            for r in rs))
     calls = [r for r in records if r["type"] == "mcp.tool_call"]
     assert {(c["tool"], c["outcome"], c.get("approved")) for c in calls} >= {("search", "ok", None),
                                                                           ("delete_record", "ok", True)}
