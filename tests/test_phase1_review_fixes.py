@@ -81,7 +81,9 @@ def test_a_crashing_model_server_is_retried_without_giving_up(tmp_path):
         sup._check(ml, now + i)
         delays.append(ml.restart_due - (now + i))
     assert not sup._stop.is_set() and sup.exit_code == 0
-    assert max(delays) == sup_mod.ML_MAX_BACKOFF_SECONDS
+    # approx: the delay is read back as (now + delay) - now, which is not exact in
+    # floating point for large monotonic clock values (e.g. 30.000000000000014).
+    assert max(delays) == pytest.approx(sup_mod.ML_MAX_BACKOFF_SECONDS)
 
 
 def test_a_model_server_port_in_use_fails_fast_and_releases_the_run_dir(tmp_path):
