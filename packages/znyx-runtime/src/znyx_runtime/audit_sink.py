@@ -32,11 +32,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import List, Optional
+
+from znyx_core.utils.spool import append_chained
 
 logger = logging.getLogger(__name__)
 
@@ -113,26 +114,22 @@ class SpoolAuditSink(AuditSink):
         self.path = Path(spool_path) if spool_path else _DEFAULT_SPOOL
         self._lock = asyncio.Lock()
 
-    def _append_sync(self, line: str) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        # Append + flush + fsync so the record is durable before we return.
-        with open(self.path, "a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
+    def _append_sync(self, record: dict) -> None:
+        # Append + flush + fsync so the record is durable before we return, under the
+        # spool's lock: several worker processes share this spool and one rotates it.
+        # Hash-chained (Phase 5 part 4): each record carries the hash of the one before.
+        append_chained(self.path, [record], fsync=True)
 
     async def record(self, event: EgressAuditEvent) -> None:
-        line = json.dumps(event.to_dict(), separators=(",", ":"), sort_keys=True)
         try:
             async with self._lock:
-                await asyncio.to_thread(self._append_sync, line)
+                await asyncio.to_thread(self._append_sync, event.to_dict())
         except Exception as exc:  # noqa: BLE001 — any IO failure must hit the fail-mode gate
             self._handle_failure(exc)
 
     def record_sync(self, event: EgressAuditEvent) -> None:
-        line = json.dumps(event.to_dict(), separators=(",", ":"), sort_keys=True)
         try:
-            self._append_sync(line)
+            self._append_sync(event.to_dict())
         except Exception as exc:  # noqa: BLE001 — any IO failure must hit the fail-mode gate
             self._handle_failure(exc)
 
