@@ -344,10 +344,12 @@ def _managed_refusal(name: str, base_url: str, api_key: Optional[str]) -> Option
             return (f"{name} sends to {host}, which this runtime does not allow "
                     "(add it to ZNYX_GATEWAY_ALLOWED_HOSTS)")
     if isinstance(api_key, str) and api_key.lower().startswith("env:"):
-        variable = api_key[4:].strip()
-        bound = KEY_HOSTS.get(variable)
-        if bound and not _host_matches(host, bound):
-            return f"{name} would send {variable} to {host}, which is not its provider"
+        requested = api_key[4:].strip()
+        # The name in the message is taken from KEY_HOSTS, never from the configured
+        # value, so nothing read from the api_key field can reach a log line.
+        for variable, bound in KEY_HOSTS.items():
+            if variable == requested and not _host_matches(host, bound):
+                return f"{name} would send {variable} to {host}, which is not its provider"
     return None
 
 

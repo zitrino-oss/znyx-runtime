@@ -31,10 +31,13 @@ UNICODE_HOMOGLYPHS: Dict[str, str] = {
 # Invisible code points injected to split keywords: every Unicode default-ignorable
 # code point (zero-width characters, joiners, bidirectional controls, variation
 # selectors, invisible operators, the tag block, ...). Removed only for matching.
+# Written as escapes so the characters are visible in review. Each code point above
+# U+FFFF sits in its own class: some analysers read those as U+FFFD, which would make
+# ranges sharing one class look like overlapping duplicates.
 _ZERO_WIDTH_RE = re.compile(
-    "[­͏؜឴឵᠋-᠏​-‏‪-‮⁠-⁯"
-    "︀-️﻿￰-￸\U0001bca0-\U0001bca3\U0001d173-\U0001d17a"
-    "\U000e0000-\U000e0fff]")
+    "[\u00ad\u034f\u061c\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f"
+    "\ufe00-\ufe0f\ufeff\ufff0-\ufff8]"
+    "|[\U0001bca0-\U0001bca3]|[\U0001d173-\U0001d17a]|[\U000e0000-\U000e0fff]")
 # Characters that render as blank and are used in place of a space (Hangul fillers,
 # the braille blank): read as a space for matching.
 _BLANK_RE = re.compile("[ᅟᅠㅤﾠ⠀]")
