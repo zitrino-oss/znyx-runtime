@@ -388,7 +388,13 @@ async def realtime(socket: WebSocket):
             finally:
                 for task in tasks:
                     task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
+                # asyncio.wait, not gather: if this handler is itself cancelled meanwhile,
+                # gather (Python 3.11) re-raises a child's CancelledError in place of ours,
+                # which the server's cancel scope cannot recognise, so it leaks.
+                await asyncio.wait(tasks)
+                for task in tasks:
+                    if not task.cancelled():
+                        task.exception()  # retrieved, so never logged as unhandled
     except WebSocketDisconnect:
         pass
     except Exception as exc:
