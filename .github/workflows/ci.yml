@@ -51,8 +51,9 @@ jobs:
 
       - name: Install test dependencies
         # openai and anthropic: the gateway's compatibility tests drive it with the
-        # official SDKs (tests/test_gateway_sdk_compat.py).
-        run: pip install pytest openai anthropic
+        # official SDKs (tests/test_gateway_sdk_compat.py). pytest-asyncio: the
+        # @pytest.mark.asyncio tests (bundle sets, optimise, defence).
+        run: pip install pytest pytest-asyncio openai anthropic
 
       - name: Run tests
         run: python -m pytest tests/ -q

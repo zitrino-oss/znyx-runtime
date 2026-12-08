@@ -19,3 +19,9 @@ CVE-2026-24049
 # publishes an updated bom.cdx.json.
 GHSA-6v7p-g79w-8964
 CVE-2025-47273
+# Same pip SBOM, seen on the python:3.14 `znyx` image (pip 26.2.2): its vendored
+# msgpack 1.1.2 and urllib3 2.7.0. No urllib3 or msgpack is installed in the
+# image's site-packages; our code never imports pip's vendored copies.
+CVE-2026-114613
+CVE-2026-97687
+CVE-2026-97689

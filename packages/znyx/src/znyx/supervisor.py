@@ -223,7 +223,7 @@ class Supervisor:
             raise RunDirError(f"{self.run_dir} belongs to another user (uid {st.st_uid}); "
                               "set server.run_dir to a directory you own")
         try:
-            os.chmod(self.run_dir, 0o700)
+            os.chmod(self.run_dir, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- owner-only, stricter than the rule's 0o644
         except OSError as exc:
             raise RunDirError(f"cannot make {self.run_dir} private: {exc}") from exc
 
@@ -318,6 +318,7 @@ class Supervisor:
             return
         self._ml_checked_at = now
         try:
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed http://127.0.0.1 URL, only the port varies
             with urllib.request.urlopen(f"http://127.0.0.1:{self.ml_port}/healthz",  # noqa: S310
                                         timeout=0.3) as resp:
                 if resp.status == 200:

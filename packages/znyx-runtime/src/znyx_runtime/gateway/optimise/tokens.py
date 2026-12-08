@@ -28,6 +28,7 @@ def _encoding(name: str):
         import tiktoken
         return tiktoken.get_encoding(name)
     except Exception as exc:  # noqa: BLE001 - not installed, or its files are missing
+        # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure -- "tokens" means LLM tokens; logs an encoding name
         logger.warning("tokens: tiktoken encoding %s unavailable (%s); estimating instead", name, exc)
         return None
 

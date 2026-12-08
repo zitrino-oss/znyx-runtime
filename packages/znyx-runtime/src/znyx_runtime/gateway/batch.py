@@ -57,7 +57,7 @@ class BatchStore:
         # files, are readable by this user only.
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
-            os.chmod(self.path.parent, 0o700)
+            os.chmod(self.path.parent, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- owner-only, stricter than the rule's 0o644
         except OSError:
             pass
         self._lock = threading.Lock()

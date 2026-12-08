@@ -225,6 +225,7 @@ class DelegationService:
                  "groups": list(groups)[:identity.MAX_GROUPS], "provider": provider.id, "tools": list(granted),
                  "iat": now, "exp": now + ttl}
         self._store().set_value(_STORE_PREFIX + _digest(token), json.dumps(entry), ttl + 5)
+        # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure -- ids and counts only, never the token
         logger.info("gateway: delegated token for agent %s acting for a person of %s, %d tool pattern(s), %d s",
                     key.agent_id, provider.id, len(granted), int(ttl))
         return ({"access_token": token, "token_type": "Bearer",
