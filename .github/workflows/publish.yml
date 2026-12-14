@@ -9,7 +9,8 @@
 #   owner=zitrino-oss, repo=znyx-runtime, workflow=publish.yml, environment=pypi
 #
 # Docker push still uses registry credentials (Docker Hub has no OIDC path):
-#   REGISTRY_USERNAME / REGISTRY_TOKEN   (repository secrets)
+#   REGISTRY_USERNAME / REGISTRY_TOKEN   (environment secrets on the `dockerhub`
+#   environment: Settings -> Environments -> dockerhub, not repository secrets)
 # If you move the image to GHCR, drop these and use `permissions: packages: write`
 # with the built-in GITHUB_TOKEN instead.
 #
@@ -160,7 +161,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14 # arm64
+          - os: macos-15 # arm64 (GitHub retired the macos-14 runner)
             target: darwin-arm64
           - os: macos-15-intel # last GitHub-hosted x64 macOS runner line
             target: darwin-x64
