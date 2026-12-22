@@ -11,7 +11,7 @@ uvicorn[standard]>=0.30,<1.0
 
 # --- lean CPU model runtime (serves sha256-pinned local ONNX artifacts, torch-free) ---
 onnxruntime>=1.17,<2.0
-tokenizers>=0.19,<1.0
+tokenizers>=0.19,<2.0
 numpy>=1.24
 
 # --- OFFLINE export/quantize ONLY (`[export]` extra) — do NOT install in the serving image.
