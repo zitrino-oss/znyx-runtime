@@ -1,6 +1,7 @@
 """Real gateway routes with provider-shaped mock transports; no paid provider calls."""
 import asyncio
 import base64
+import gzip
 import json
 from dataclasses import replace
 from types import SimpleNamespace
@@ -20,11 +21,15 @@ MODEL = "gpt-4o-mini"
 
 @pytest.fixture
 def provider(client, monkeypatch):
-    state = SimpleNamespace(calls=[], response={}, binary=None, status=200)
+    state = SimpleNamespace(calls=[], response={}, binary=None, status=200, gzip=False)
     def send(request):
         state.calls.append(request)
         if state.binary is not None:
             return httpx.Response(state.status, content=state.binary, headers={"content-type": "audio/wav"})
+        if state.gzip:
+            # Large provider JSON (images, big embeddings) arrives gzip-encoded on the wire.
+            return httpx.Response(state.status, content=gzip.compress(json.dumps(state.response).encode()),
+                                  headers={"content-type": "application/json", "content-encoding": "gzip"})
         return httpx.Response(state.status, json=state.response)
     transport_client = httpx.AsyncClient(transport=httpx.MockTransport(send))
     monkeypatch.setattr(client.gateway.upstream, "client", AsyncMock(return_value=transport_client))
@@ -259,6 +264,38 @@ def test_media_spend_budget_reserves_unit_prices_and_blocks_the_next_image(clien
     assert call(client, "images/generations", {"model": "image-test", "prompt": "safe"}).status_code == 200
     assert call(client, "images/generations", {"model": "image-test", "prompt": "safe"}).status_code == 429
     assert len(provider.calls) == 1
+
+
+def test_compressed_image_reply_is_inspected_and_priced_not_reported_as_unavailable(client, provider, monkeypatch):
+    from znyx_runtime.gateway.pricing import PriceTable
+    from znyx_runtime.gateway.usage import recent_calls
+    monkeypatch.setattr(client.gateway, "prices_for", lambda _: PriceTable({"image-test": {
+        "input_per_mtok": 0, "output_per_mtok": 0, "per_image": 0.05}}))
+    extractor = AsyncMock(return_value="safe")
+    monkeypatch.setattr(media, "extract", extractor)
+    images = [base64.b64encode(b"image-%d" % i).decode() for i in range(2)]
+    provider.gzip = True
+    provider.response = {"created": 1, "data": [{"b64_json": image} for image in images]}
+    response = call(client, "images/generations", {"model": "image-test", "prompt": "a field", "n": 2})
+    assert response.status_code == 200, response.text
+    assert [image["b64_json"] for image in response.json()["data"]] == images
+    extractor.assert_awaited()
+    recorded = next(c for c in recent_calls() if c["request_id"] == response.headers["x-znyx-request-id"])
+    assert recorded["cost_usd"] == pytest.approx(0.05 * len(images))
+
+
+@pytest.mark.parametrize("path, body, reply", [
+    ("embeddings", {"model": MODEL, "input": "safe"},
+     {"object": "list", "data": [{"object": "embedding", "index": 0, "embedding": [0.1, 0.2]}],
+      "model": MODEL, "usage": {"prompt_tokens": 2, "total_tokens": 2}}),
+    ("responses", {"model": MODEL, "input": "hello"}, answer("hello")),
+])
+def test_compressed_json_reply_is_decoded_once(client, provider, path, body, reply):
+    provider.gzip = True
+    provider.response = reply
+    response = call(client, path, body)
+    assert response.status_code == 200, response.text
+    assert response.json() == reply
 
 
 def test_remote_download_pins_the_public_address_and_preserves_tls_identity(realtime_session, monkeypatch):
