@@ -139,7 +139,11 @@ async def bounded_response(client, url, headers, *, body=None, data=None, files=
             if len(out) + len(chunk) > MAX_OUTPUT:
                 raise Denied(502, "Provider response exceeds 16 MiB", "provider_response_too_large", outcome="error")
             out.extend(chunk)
-        return httpx.Response(response.status_code, headers=response.headers, content=bytes(out))
+        # aiter_bytes() has already decoded any Content-Encoding: drop the headers that
+        # describe the wire form, or httpx would decode the bytes a second time.
+        kept = [(k, v) for k, v in response.headers.multi_items()
+                if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")]
+        return httpx.Response(response.status_code, headers=kept, content=bytes(out))
 
 
 async def multipart(request, max_bytes):
