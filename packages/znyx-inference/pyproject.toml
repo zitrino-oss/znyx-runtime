@@ -47,7 +47,7 @@ media = ["Pillow>=10.4", "pytesseract>=0.3.13", "pypdfium2>=4.30,<6", "faster-wh
 #   pip install znyx-inference[onnx]
 onnx = [
   "onnxruntime>=1.17,<2.0",
-  "tokenizers>=0.19,<1.0",
+  "tokenizers>=0.19,<2.0",
   "numpy>=1.24",
 ]
 
